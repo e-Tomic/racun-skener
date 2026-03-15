@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Račun Skener</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; padding: 1.5rem 1rem; }
+  .app { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #888; margin-bottom: 1.5rem; }
+  .card { background: #fff; border: 1px solid #e5e4de; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+  .card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 1rem; }
+  .sbadge { width: 26px; height: 26px; border-radius: 50%; background: #dbeafe; color: #1d4ed8; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sbadge.ok { background: #dcfce7; color: #15803d; }
+  .card-title { font-size: 15px; font-weight: 600; }
+  .saved-lbl { font-size: 12px; color: #15803d; display: none; margin-left: 4px; }
+  label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; margin-top: 12px; }
+  label:first-of-type { margin-top: 0; }
+  input[type=text], input[type=password], input[type=date], input[type=number], select, textarea {
+    width: 100%; padding: 8px 12px; border: 1px solid #d1d0ca; border-radius: 8px;
+    font-size: 14px; font-family: inherit; background: #fff; color: #1a1a1a; transition: border-color 0.15s;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #3b82f6; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  @media (max-width: 500px) { .g2, .g3 { grid-template-columns: 1fr; } }
+  .drop { border: 2px dashed #ccc; border-radius: 10px; padding: 2rem 1rem; text-align: center; cursor: pointer; transition: all 0.15s; }
+  .drop:hover { background: #f9f9f7; border-color: #999; }
+  .drop.ok { border-color: #22c55e; background: #f0fdf4; }
+  .preview { max-width: 100%; max-height: 220px; border-radius: 8px; margin-top: 12px; display: none; object-fit: contain; }
+  .status { font-size: 13px; padding: 10px 14px; border-radius: 8px; margin-top: 10px; display: none; line-height: 1.6; }
+  .s-info { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .s-ok   { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+  .s-err  { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .s-warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: sp 0.7s linear infinite; vertical-align: middle; margin-right: 5px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 18px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid #d1d0ca; background: #fff; color: #1a1a1a; font-family: inherit; transition: all 0.15s; }
+  .btn:hover { background: #f5f5f0; }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .btn-primary:hover { background: #333; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-ai { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .btn-ai:hover { background: #dbeafe; }
+  .btn-ai:disabled { opacity: 0.4; cursor: not-allowed; }
+  .hint { font-size: 12px; color: #888; margin-top: 6px; line-height: 1.5; }
+  .curr { position: relative; }
+  .curr-sym { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 14px; color: #888; pointer-events: none; }
+  .curr input { padding-left: 28px; }
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 70px; }
+  .pw-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #3b82f6; cursor: pointer; background: none; border: none; font-family: inherit; padding: 2px 4px; }
+  .ocr-box { background: #f9f9f7; border: 1px solid #e5e4de; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #555; line-height: 1.6; margin-top: 10px; max-height: 120px; overflow-y: auto; display: none; font-family: monospace; white-space: pre-wrap; word-break: break-word; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 20px; background: #dcfce7; color: #15803d; font-weight: 500; margin-left: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Račun Skener</h1>
+  <p class="subtitle">Google Vision OCR + Google Drive upload</p>
+
+  <!-- KORAK 1: AUTH -->
+  <div class="card">
+    <div class="card-header">
+      <div class="sbadge" id="auth-badge">1</div>
+      <span class="card-title">Google autentifikacija</span>
+      <span class="saved-lbl" id="auth-saved">— spremljeno</span>
+    </div>
+    <div id="auth-form">
+      <label>Client ID</label>
+      <input type="text" id="clientId" placeholder="902532155466-xxxxxxxx.apps.googleusercontent.com">
+
+      <label>Client Secret</label>
+      <div class="pw-wrap">
+        <input type="password" id="clientSecret" placeholder="GOCSPX-xxxxxxxxxxxxxxxxxx">
+        <button class="pw-toggle" onclick="toggleVis('clientSecret',this)">Prikaži</button>
+      </div>
+
+      <label>Refresh Token</label>
+      <div class="pw-wrap">
+        <input type="password" id="refreshToken" placeholder="1//04q-U0_xxxxxxxxxxxxxxxxxx">
+        <button class="pw-toggle" onclick="toggleVis('refreshToken',this)">Prikaži</button>
+      </div>
+
+      <label>Mapa u Google Drive</label>
+      <input type="text" id="folderName" value="Racuni" placeholder="npr. Racuni/2025">
+
+      <div class="actions">
+        <button class="btn btn-primary" onclick="saveAuth()">Spremi podatke</button>
+      </div>
+      <p class="hint">Podaci se pamte lokalno u browseru — ne trebaš ih unositi svaki put.</p>
+    </div>
+    <div class="status" id="auth-status"></div>
+    <div class="actions" id="auth-actions" style="display:none;">
+      <button class="btn btn-ai" onclick="testDrive()">
+        <span id="testSpin" style="display:none;" class="spin"></span>
+        Testiraj vezu s Drive
+      </button>
+      <button class="btn" onclick="resetAuth()">Promijeni podatke</button>
+    </div>
+  </div>
+
+  <!-- KORAK 2: UPLOAD SLIKE -->
+  <div class="card">
+    <div class="card-header">
+      <div class="sbadge">2</div>
+      <span class="card-title">Učitaj sliku računa</span>
+      <span class="tag">Vision OCR</span>
+    </div>
+    <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#aaa" stroke-width="1.5" style="display:block;margin:0 auto 10px;">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+      </svg>
+      <p style="font-size:14px;color:#666;" id="drop-text">Klikni ili povuci sliku računa ovdje</p>
+      <p style="font-size:12px;color:#aaa;margin-top:4px;">JPG, PNG, HEIC, WEBP • max 20MB</p>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" style="display:none;">
+    <img id="preview" class="preview">
+
+    <div class="actions">
+      <button class="btn btn-ai" id="extractBtn" disabled onclick="extractWithVision()">
+        <span id="extractSpin" style="display:none;" class="spin"></span>
+        OCR ekstrakcija podataka
+      </button>
+    </div>
+    <div class="status" id="extract-status"></div>
+    <div class="ocr-box" id="ocr-raw"></div>
+  </div>
+
+  <!-- KORAK 3: PODACI -->
+  <div class="card">
+    <div class="card-header">
+      <div class="sbadge">3</div>
+      <span class="card-title">Podaci računa</span>
+    </div>
+    <div class="g2">
+      <div><label>Trgovina / Dobavljač</label><input type="text" id="f_trg" placeholder="npr. Konzum, Lidl..."></div>
+      <div><label>Datum računa</label><input type="date" id="f_dat"></div>
+    </div>
+    <div class="g2" style="margin-top:12px;">
+      <div><label>Broj računa</label><input type="text" id="f_br" placeholder="R-2025-0001"></div>
+      <div><label>Kategorija</label>
+        <select id="f_kat">
+          <option value="">— odaberi —</option>
+          <option>Namirnice</option>
+          <option>Ured / pisarnica</option>
+          <option>IT oprema</option>
+          <option>Putni troškovi</option>
+          <option>Ugostiteljstvo</option>
+          <option>Gorivo</option>
+          <option>Komunalije</option>
+          <option>Bijela tehnika</option>
+          <option>Ostalo</option>
+        </select>
+      </div>
+    </div>
+    <div class="g3" style="margin-top:12px;">
+      <div><label>Iznos bez PDV-a</label>
+        <div class="curr"><span class="curr-sym">€</span>
+          <input type="number" id="f_net" placeholder="0.00" step="0.01" oninput="calcPDV()">
+        </div>
+      </div>
+      <div><label>PDV stopa</label>
+        <select id="f_pdvs" onchange="calcPDV()">
+          <option value="25">25%</option>
+          <option value="13">13%</option>
+          <option value="5">5%</option>
+          <option value="0">0%</option>
+        </select>
+      </div>
+      <div><label>Ukupno s PDV-om</label>
+        <div class="curr"><span class="curr-sym">€</span>
+          <input type="number" id="f_gross" placeholder="0.00" step="0.01">
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:12px;">
+      <label>Naziv robe / opis</label>
+      <input type="text" id="f_naziv" placeholder="npr. Ledenica Electrolux EC 1005, Laptop HP 15...">
+    </div>
+    <div style="margin-top:12px;">
+      <label>Napomena</label>
+      <textarea id="f_nap" rows="2" placeholder="Opcionalni komentar..." style="resize:vertical;"></textarea>
+    </div>
+  </div>
+
+  <!-- KORAK 4: UPLOAD -->
+  <div class="card">
+    <div class="card-header">
+      <div class="sbadge">4</div>
+      <span class="card-title">Upload na Google Drive</span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="submitBtn" onclick="submitToDrive()">
+        <span id="uploadSpin" style="display:none;" class="spin"></span>
+        Submit — Pošalji na Google Drive
+      </button>
+      <button class="btn" onclick="clearForm()">Novi račun</button>
+    </div>
+    <div class="status" id="upload-status"></div>
+  </div>
+
+</div><!-- end .app -->
+
+<script>
+let imgFile = null, imgBase64 = null, imgMime = null;
+
+// ── Load saved credentials ──────────────────────────────────────────
+window.addEventListener('load', () => {
+  try {
+    const s = localStorage.getItem('racunSkenerCreds');
+    if (!s) return;
+    const c = JSON.parse(s);
+    if (c.clientId)     document.getElementById('clientId').value     = c.clientId;
+    if (c.clientSecret) document.getElementById('clientSecret').value = c.clientSecret;
+    if (c.refreshToken) document.getElementById('refreshToken').value = c.refreshToken;
+    if (c.folderName)   document.getElementById('folderName').value   = c.folderName;
+    if (c.clientId && c.clientSecret && c.refreshToken) saveAuth(true);
+  } catch(e) {}
+});
+
+function toggleVis(id, btn) {
+  const el = document.getElementById(id);
+  const show = el.type === 'password';
+  el.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Sakrij' : 'Prikaži';
+}
+
+function showStatus(id, type, html) {
+  const el = document.getElementById(id);
+  el.className = 'status s-' + type;
+  el.innerHTML = html;
+  el.style.display = 'block';
+}
+
+// ── Auth ────────────────────────────────────────────────────────────
+function saveAuth(silent) {
+  const cid = document.getElementById('clientId').value.trim();
+  const cs  = document.getElementById('clientSecret').value.trim();
+  const rt  = document.getElementById('refreshToken').value.trim();
+  if (!cid || !cs || !rt) {
+    showStatus('auth-status','err','Unesi Client ID, Client Secret i Refresh Token.');
+    return;
+  }
+  localStorage.setItem('racunSkenerCreds', JSON.stringify({
+    clientId: cid, clientSecret: cs, refreshToken: rt,
+    folderName: document.getElementById('folderName').value.trim()
+  }));
+  document.getElementById('auth-form').style.display    = 'none';
+  document.getElementById('auth-actions').style.display = 'flex';
+  document.getElementById('auth-badge').classList.add('ok');
+  document.getElementById('auth-badge').textContent     = '✓';
+  document.getElementById('auth-saved').style.display   = 'inline';
+  if (!silent) showStatus('auth-status','ok','✓ Podaci spremljeni. Ostaju zapamćeni i nakon zatvaranja browsera.');
+}
+
+function resetAuth() {
+  document.getElementById('auth-form').style.display    = 'block';
+  document.getElementById('auth-actions').style.display = 'none';
+  document.getElementById('auth-badge').classList.remove('ok');
+  document.getElementById('auth-badge').textContent     = '1';
+  document.getElementById('auth-saved').style.display   = 'none';
+  document.getElementById('auth-status').style.display  = 'none';
+}
+
+async function getAccessToken() {
+  const cid = document.getElementById('clientId').value.trim();
+  const cs  = document.getElementById('clientSecret').value.trim();
+  const rt  = document.getElementById('refreshToken').value.trim();
+  if (!cid || !cs || !rt) throw new Error('Unesi Google credentials u korak 1.');
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: cid, client_secret: cs, refresh_token: rt, grant_type: 'refresh_token' })
+  });
+  const d = await res.json();
+  if (!d.access_token) throw new Error(d.error_description || d.error || 'Ne mogu dobiti access token. Provjeri credentials.');
+  return d.access_token;
+}
+
+async function testDrive() {
+  const sp = document.getElementById('testSpin');
+  sp.style.display = 'inline-block';
+  showStatus('auth-status','info','<span class="spin"></span> Spajam se na Google Drive...');
+  try {
+    const token = await getAccessToken();
+    const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user,storageQuota', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    const d = await res.json();
+    if (d.user) {
+      const usedMB  = Math.round(parseInt(d.storageQuota?.usage  || 0) / 1024 / 1024);
+      const totalGB = Math.round(parseInt(d.storageQuota?.limit  || 0) / 1024 / 1024 / 1024);
+      showStatus('auth-status','ok',
+        '✓ Spojeno! &nbsp;<strong>' + (d.user.displayName || d.user.emailAddress) + '</strong>' +
+        ' &nbsp;|&nbsp; ' + usedMB + ' MB / ' + totalGB + ' GB');
+    } else throw new Error(d.error?.message || 'Nije uspjelo');
+  } catch(e) { showStatus('auth-status','err','Greška: ' + e.message); }
+  sp.style.display = 'none';
+}
+
+// ── File input ──────────────────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change', function(e) {
+  if (!e.target.files[0]) return;
+  imgFile = e.target.files[0];
+  imgMime = imgFile.type || 'image/jpeg';
+  const r = new FileReader();
+  r.onload = ev => {
+    imgBase64 = ev.target.result.split(',')[1];
+    const p = document.getElementById('preview');
+    p.src = ev.target.result;
+    p.style.display = 'block';
+  };
+  r.readAsDataURL(imgFile);
+  document.getElementById('drop-text').textContent = imgFile.name;
+  document.getElementById('dropZone').classList.add('ok');
+  document.getElementById('extractBtn').disabled = false;
+  document.getElementById('ocr-raw').style.display = 'none';
+  document.getElementById('extract-status').style.display = 'none';
+});
+
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.style.background = '#f0f9ff'; });
+dz.addEventListener('dragleave', () => { dz.style.background = ''; });
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.style.background = '';
+  const f = e.dataTransfer.files[0];
+  if (f) {
+    const dt = new DataTransfer(); dt.items.add(f);
+    document.getElementById('fileInput').files = dt.files;
+    document.getElementById('fileInput').dispatchEvent(new Event('change'));
+  }
+});
+
+// ── Google Vision OCR ───────────────────────────────────────────────
+async function extractWithVision() {
+  if (!imgBase64) return;
+  const btn = document.getElementById('extractBtn');
+  const sp  = document.getElementById('extractSpin');
+  btn.disabled = true; sp.style.display = 'inline-block';
+  showStatus('extract-status','info','<span class="spin"></span> Google Vision čita tekst s računa...');
+
+  let token;
+  try { token = await getAccessToken(); }
+  catch(e) { showStatus('extract-status','err', e.message); btn.disabled=false; sp.style.display='none'; return; }
+
+  try {
+    // Call Vision API
+    const visionRes = await fetch(
+      'https://vision.googleapis.com/v1/images:annotate?key=' + await getApiKey(token),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requests: [{
+            image: { content: imgBase64 },
+            features: [{ type: 'TEXT_DETECTION', maxResults: 1 }]
+          }]
+        })
+      }
+    );
+    const vd = await visionRes.json();
+
+    if (vd.error) throw new Error(vd.error.message);
+    if (vd.responses?.[0]?.error) throw new Error(vd.responses[0].error.message);
+
+    const fullText = vd.responses?.[0]?.fullTextAnnotation?.text || vd.responses?.[0]?.textAnnotations?.[0]?.description || '';
+    if (!fullText) { showStatus('extract-status','warn','Vision nije pronašao tekst na slici. Provjeri kvalitetu fotografije.'); btn.disabled=false; sp.style.display='none'; return; }
+
+    // Show raw OCR text
+    document.getElementById('ocr-raw').textContent = fullText;
+    document.getElementById('ocr-raw').style.display = 'block';
+
+    // Parse the OCR text
+    parseOcrText(fullText);
+    showStatus('extract-status','ok','✓ OCR završen! Podaci izvučeni — provjeri i ispravi ako je potrebno.');
+
+  } catch(e) {
+    showStatus('extract-status','err','Vision greška: ' + e.message);
+  }
+  btn.disabled=false; sp.style.display='none';
+}
+
+// Get API key using the access token (use token directly for Vision)
+async function getApiKey(token) {
+  // We use OAuth token directly with Vision API (no separate API key needed)
+  // Override the URL to use OAuth bearer token instead
+  return null; // signal to use bearer token
+}
+
+// Override extractWithVision to use Bearer token instead of API key
+async function extractWithVision() {
+  if (!imgBase64) return;
+  const btn = document.getElementById('extractBtn');
+  const sp  = document.getElementById('extractSpin');
+  btn.disabled = true; sp.style.display = 'inline-block';
+  showStatus('extract-status','info','<span class="spin"></span> Google Vision čita tekst s računa...');
+
+  let token;
+  try { token = await getAccessToken(); }
+  catch(e) { showStatus('extract-status','err', e.message); btn.disabled=false; sp.style.display='none'; return; }
+
+  try {
+    const visionRes = await fetch('https://vision.googleapis.com/v1/images:annotate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify({
+        requests: [{
+          image: { content: imgBase64 },
+          features: [{ type: 'TEXT_DETECTION', maxResults: 1 }]
+        }]
+      })
+    });
+
+    const vd = await visionRes.json();
+    if (vd.error) throw new Error(vd.error.message);
+    if (vd.responses?.[0]?.error) throw new Error(vd.responses[0].error.message);
+
+    const fullText = vd.responses?.[0]?.fullTextAnnotation?.text
+                  || vd.responses?.[0]?.textAnnotations?.[0]?.description
+                  || '';
+
+    if (!fullText) {
+      showStatus('extract-status','warn','Vision nije pronašao tekst. Provjeri kvalitetu fotografije i pokušaj ponovo.');
+      btn.disabled=false; sp.style.display='none'; return;
+    }
+
+    // Show raw OCR
+    document.getElementById('ocr-raw').textContent = fullText;
+    document.getElementById('ocr-raw').style.display = 'block';
+
+    // Parse & fill form
+    parseOcrText(fullText);
+    showStatus('extract-status','ok','✓ OCR završen! Provjeri izvučene podatke i ispravi ako treba.');
+
+  } catch(e) {
+    showStatus('extract-status','err','Vision greška: ' + e.message);
+  }
+  btn.disabled=false; sp.style.display='none';
+}
+
+// ── OCR text parser ─────────────────────────────────────────────────
+function parseOcrText(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const all   = text.toLowerCase();
+
+  // --- DATUM ---
+  // Formats: DD.MM.YYYY, DD/MM/YYYY, YYYY-MM-DD, D.M.YYYY
+  const datePatterns = [
+    /(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/,
+    /(\d{4})-(\d{2})-(\d{2})/
+  ];
+  for (const pat of datePatterns) {
+    const m = text.match(pat);
+    if (m) {
+      let y, mo, d;
+      if (m[1].length === 4) { y=m[1]; mo=m[2]; d=m[3]; }
+      else { d=m[1].padStart(2,'0'); mo=m[2].padStart(2,'0'); y=m[3]; }
+      const dateStr = `${y}-${mo}-${d}`;
+      const dt = new Date(dateStr);
+      if (!isNaN(dt)) { document.getElementById('f_dat').value = dateStr; break; }
+    }
+  }
+
+  // --- IZNOS / UKUPNO ---
+  // Look for "ukupno", "total", "za platiti", "iznos" near a number
+  const amountKeywords = ['ukupno','total','za platiti','za uplatu','sveukupno','grand total','amount due','iznos za'];
+  let foundAmount = false;
+  for (const kw of amountKeywords) {
+    const idx = all.indexOf(kw);
+    if (idx === -1) continue;
+    const snippet = text.substring(idx, idx + 80);
+    const m = snippet.match(/(\d{1,6}[.,]\d{2})/);
+    if (m) {
+      const val = parseFloat(m[1].replace(',','.'));
+      if (!isNaN(val) && val > 0) {
+        document.getElementById('f_gross').value = val.toFixed(2);
+        foundAmount = true; break;
+      }
+    }
+  }
+  // Fallback: largest currency-like number in text
+  if (!foundAmount) {
+    const allNums = [...text.matchAll(/\b(\d{1,6}[.,]\d{2})\b/g)]
+      .map(m => parseFloat(m[1].replace(',','.')))
+      .filter(n => n > 0.5 && n < 99999);
+    if (allNums.length) {
+      const maxVal = Math.max(...allNums);
+      document.getElementById('f_gross').value = maxVal.toFixed(2);
+    }
+  }
+
+  // --- PDV ---
+  const pdvMatch = text.match(/PDV\s*[\(:]?\s*(\d{1,6}[.,]\d{2})/i);
+  if (pdvMatch) {
+    const pdvIznos = parseFloat(pdvMatch[1].replace(',','.'));
+    const gross    = parseFloat(document.getElementById('f_gross').value)||0;
+    if (pdvIznos > 0 && gross > 0) {
+      const net = gross - pdvIznos;
+      if (net > 0) {
+        document.getElementById('f_net').value = net.toFixed(2);
+        // Guess PDV rate
+        const rate = Math.round((pdvIznos / net) * 100);
+        const closest = [0,5,13,25].reduce((a,b) => Math.abs(b-rate)<Math.abs(a-rate)?b:a);
+        document.getElementById('f_pdvs').value = closest;
+      }
+    }
+  }
+
+  // --- BROJ RAČUNA ---
+  const brPatterns = [
+    /ra[čc]un[:\s#]*([A-Z0-9\-\/]+)/i,
+    /invoice[:\s#]*([A-Z0-9\-\/]+)/i,
+    /broj[:\s]*([A-Z0-9\-\/]+)/i,
+    /R-(\d{4}-\d+)/i,
+    /(\d{4}[-\/]\d+[-\/]\d+)/
+  ];
+  for (const pat of brPatterns) {
+    const m = text.match(pat);
+    if (m && m[1] && m[1].length > 2 && m[1].length < 30) {
+      document.getElementById('f_br').value = m[1].trim();
+      break;
+    }
+  }
+
+  // --- TRGOVINA (first meaningful line, usually store name) ---
+  const skipWords = ['račun','racun','invoice','datum','ukupno','pdv','tel','www','http','oib','iban','mb:','mbs'];
+  for (const line of lines.slice(0, 6)) {
+    const low = line.toLowerCase();
+    if (line.length < 3 || line.length > 60) continue;
+    if (skipWords.some(sw => low.includes(sw))) continue;
+    if (/^\d/.test(line)) continue; // starts with digit
+    document.getElementById('f_trg').value = line;
+    break;
+  }
+}
+
+// ── PDV calc ─────────────────────────────────────────────────────────
+function calcPDV() {
+  const net  = parseFloat(document.getElementById('f_net').value)  || 0;
+  const rate = parseFloat(document.getElementById('f_pdvs').value) || 0;
+  document.getElementById('f_gross').value = (net * (1 + rate/100)).toFixed(2);
+}
+
+// ── Drive folder helper ──────────────────────────────────────────────
+async function getOrCreateFolder(token, folderPath) {
+  const parts = folderPath.split('/').filter(Boolean);
+  let parentId = 'root';
+  for (const part of parts) {
+    const q = `name='${part}' and mimeType='application/vnd.google-apps.folder' and '${parentId}' in parents and trashed=false`;
+    const res = await fetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id)', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    const d = await res.json();
+    if (d.files?.length > 0) {
+      parentId = d.files[0].id;
+    } else {
+      const cr = await fetch('https://www.googleapis.com/drive/v3/files', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: part, mimeType: 'application/vnd.google-apps.folder', parents: [parentId] })
+      });
+      const nd = await cr.json();
+      if (!nd.id) throw new Error('Ne mogu stvoriti mapu: ' + part);
+      parentId = nd.id;
+    }
+  }
+  return parentId;
+}
+
+// ── Submit to Drive ──────────────────────────────────────────────────
+async function submitToDrive() {
+  if (!imgFile) { showStatus('upload-status','err','Učitaj sliku računa.'); return; }
+  const btn = document.getElementById('submitBtn');
+  const sp  = document.getElementById('uploadSpin');
+  btn.disabled = true; sp.style.display = 'inline-block';
+
+  showStatus('upload-status','info','<span class="spin"></span> Dohvaćam access token...');
+  let token;
+  try { token = await getAccessToken(); }
+  catch(e) { showStatus('upload-status','err', e.message); btn.disabled=false; sp.style.display='none'; return; }
+
+  const trg    = document.getElementById('f_trg').value || 'Racun';
+  const dat    = document.getElementById('f_dat').value || new Date().toISOString().split('T')[0];
+  const iznos  = document.getElementById('f_gross').value || '0';
+  const ext    = (imgFile.name.split('.').pop() || 'jpg').toLowerCase();
+  const safe   = trg.replace(/[^a-zA-Z0-9čćšđžČĆŠĐŽ\s]/g,'').replace(/\s+/g,'_').substring(0,40);
+  const fname  = `${dat}_${safe}_${iznos}eur.${ext}`;
+  const folder = document.getElementById('folderName').value.trim() || 'Racuni';
+
+  try {
+    showStatus('upload-status','info','<span class="spin"></span> Tražim/stvaram mapu: ' + folder + '...');
+    const folderId = await getOrCreateFolder(token, folder);
+
+    showStatus('upload-status','info','<span class="spin"></span> Uploading: ' + fname + '...');
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({ name: fname, parents: [folderId] })], { type: 'application/json' }));
+    form.append('file', imgFile);
+    const uploadRes = await fetch(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+      { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: form }
+    );
+    if (!uploadRes.ok) { const e = await uploadRes.json(); throw new Error(e.error?.message || uploadRes.statusText); }
+    const fileData = await uploadRes.json();
+
+    // Save metadata JSON
+    const meta = {
+      trgovina:    document.getElementById('f_trg').value,
+      datum:       dat,
+      broj_racuna: document.getElementById('f_br').value,
+      kategorija:  document.getElementById('f_kat').value,
+      naziv_robe:  document.getElementById('f_naziv').value,
+      iznos_bez_pdv: document.getElementById('f_net').value,
+      pdv_stopa:   document.getElementById('f_pdvs').value,
+      ukupni_iznos: iznos,
+      napomena:    document.getElementById('f_nap').value,
+      slika_id:    fileData.id,
+      uploadano:   new Date().toISOString()
+    };
+    const mf = new FormData();
+    mf.append('metadata', new Blob([JSON.stringify({ name: fname.replace('.'+ext,'_podaci.json'), parents: [folderId] })], { type: 'application/json' }));
+    mf.append('file',     new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }));
+    await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: mf
+    });
+
+    showStatus('upload-status','ok',
+      '✓ Uspješno uploadano na Google Drive!<br>' +
+      (fileData.webViewLink ? '<a href="'+fileData.webViewLink+'" target="_blank" style="color:#15803d;font-weight:500;">Otvori datoteku na Drive ↗</a><br>' : '') +
+      'Mapa: <strong>'+folder+'</strong> &nbsp;|&nbsp; <strong>'+fname+'</strong>'
+    );
+  } catch(e) {
+    showStatus('upload-status','err','Greška: ' + e.message);
+  }
+  btn.disabled=false; sp.style.display='none';
+}
+
+// ── Clear form ───────────────────────────────────────────────────────
+function clearForm() {
+  ['f_trg','f_dat','f_br','f_net','f_gross','f_nap','f_naziv'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f_kat').value  = '';
+  document.getElementById('f_pdvs').value = '25';
+  imgFile=null; imgBase64=null; imgMime=null;
+  document.getElementById('preview').style.display   = 'none';
+  document.getElementById('drop-text').textContent   = 'Klikni ili povuci sliku računa ovdje';
+  document.getElementById('dropZone').classList.remove('ok');
+  document.getElementById('extractBtn').disabled     = true;
+  document.getElementById('fileInput').value         = '';
+  document.getElementById('ocr-raw').style.display   = 'none';
+  ['extract-status','upload-status'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+}
+</script>
+</body>
+</html>
