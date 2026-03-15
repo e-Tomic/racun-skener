@@ -1,0 +1,2 @@
+# racun-skener
+Skener računa
