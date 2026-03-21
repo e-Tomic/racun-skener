@@ -89,6 +89,9 @@
       <label>Mapa u Google Drive</label>
       <input type="text" id="folderName" value="Racuni" placeholder="npr. Racuni/2025">
 
+      <label>Google Sheet ID <span style="font-weight:400;color:#aaa;">(ostavi prazno — app ga sama stvori)</span></label>
+      <input type="text" id="sheetId" placeholder="Automatski se popuni nakon prvog Submita">
+
       <div class="actions">
         <button class="btn btn-primary" onclick="saveAuth()">Spremi podatke</button>
       </div>
@@ -219,6 +222,7 @@ window.addEventListener('load', () => {
     if (c.clientSecret) document.getElementById('clientSecret').value = c.clientSecret;
     if (c.refreshToken) document.getElementById('refreshToken').value = c.refreshToken;
     if (c.folderName)   document.getElementById('folderName').value   = c.folderName;
+    if (c.sheetId)      document.getElementById('sheetId').value      = c.sheetId;
     if (c.clientId && c.clientSecret && c.refreshToken) saveAuth(true);
   } catch(e) {}
 });
@@ -248,7 +252,8 @@ function saveAuth(silent) {
   }
   localStorage.setItem('racunSkenerCreds', JSON.stringify({
     clientId: cid, clientSecret: cs, refreshToken: rt,
-    folderName: document.getElementById('folderName').value.trim()
+    folderName: document.getElementById('folderName').value.trim(),
+    sheetId: document.getElementById('sheetId').value.trim()
   }));
   document.getElementById('auth-form').style.display    = 'none';
   document.getElementById('auth-actions').style.display = 'flex';
@@ -275,7 +280,9 @@ async function getAccessToken() {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: cid, client_secret: cs, refresh_token: rt, grant_type: 'refresh_token' })
+    body: new URLSearchParams({ client_id: cid, client_secret: cs, refresh_token: rt, grant_type: 'refresh_token',
+      scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/cloud-vision https://www.googleapis.com/auth/spreadsheets'
+    })
   });
   const d = await res.json();
   if (!d.access_token) throw new Error(d.error_description || d.error || 'Ne mogu dobiti access token. Provjeri credentials.');
@@ -575,6 +582,77 @@ async function getOrCreateFolder(token, folderPath) {
   return parentId;
 }
 
+// ── Google Sheets ────────────────────────────────────────────────────
+const SHEET_NAME = 'Računi';
+const HEADERS = ['Datum','Trgovina','Naziv robe','Kategorija','Iznos bez PDV (€)','PDV %','Ukupno (€)','Broj računa','Napomena','Link na sliku','Uploadano'];
+
+async function getOrCreateSheet(token) {
+  let sheetId = document.getElementById('sheetId').value.trim();
+
+  // If we already have a sheet ID, verify it exists
+  if (sheetId) {
+    try {
+      const check = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=spreadsheetId`, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (check.ok) return sheetId;
+    } catch(e) {}
+  }
+
+  // Create new spreadsheet
+  const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      properties: { title: 'Računi — Skener' },
+      sheets: [{ properties: { title: SHEET_NAME } }]
+    })
+  });
+  const sheet = await createRes.json();
+  if (!sheet.spreadsheetId) throw new Error('Ne mogu stvoriti Google Sheet: ' + (sheet.error?.message||''));
+  sheetId = sheet.spreadsheetId;
+
+  // Write headers
+  await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${SHEET_NAME}!A1:K1?valueInputOption=RAW`, {
+    method: 'PUT',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values: [HEADERS] })
+  });
+
+  // Format header row — bold + freeze
+  await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests: [
+      { repeatCell: { range: { sheetId: 0, startRowIndex: 0, endRowIndex: 1 },
+        cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red:0.23, green:0.47, blue:0.85 } } },
+        fields: 'userEnteredFormat(textFormat,backgroundColor)' }},
+      { updateSheetProperties: { properties: { sheetId: 0, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' }}
+    ]})
+  });
+
+  // Save sheet ID to localStorage and input
+  document.getElementById('sheetId').value = sheetId;
+  const saved = JSON.parse(localStorage.getItem('racunSkenerCreds')||'{}');
+  saved.sheetId = sheetId;
+  localStorage.setItem('racunSkenerCreds', JSON.stringify(saved));
+
+  return sheetId;
+}
+
+async function appendToSheet(token, sheetId, rowData) {
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${SHEET_NAME}!A:K:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values: [rowData] })
+    }
+  );
+  if (!res.ok) { const e = await res.json(); throw new Error(e.error?.message || 'Sheets greška'); }
+  return await res.json();
+}
+
 // ── Submit to Drive ──────────────────────────────────────────────────
 async function submitToDrive() {
   if (!imgFile) { showStatus('upload-status','err','Učitaj sliku računa.'); return; }
@@ -636,6 +714,38 @@ async function submitToDrive() {
       (fileData.webViewLink ? '<a href="'+fileData.webViewLink+'" target="_blank" style="color:#15803d;font-weight:500;">Otvori datoteku na Drive ↗</a><br>' : '') +
       'Mapa: <strong>'+folder+'</strong> &nbsp;|&nbsp; <strong>'+fname+'</strong>'
     );
+
+    // ── Append to Google Sheet ──
+    showStatus('upload-status','info','<span class="spin"></span> Upisujem u Google Sheet...');
+    try {
+      const sheetId = await getOrCreateSheet(token);
+      const sheetUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
+      const rowData = [
+        dat,
+        document.getElementById('f_trg').value,
+        document.getElementById('f_naziv').value,
+        document.getElementById('f_kat').value,
+        document.getElementById('f_net').value ? parseFloat(document.getElementById('f_net').value) : '',
+        document.getElementById('f_pdvs').value ? parseInt(document.getElementById('f_pdvs').value) : '',
+        iznos ? parseFloat(iznos) : '',
+        document.getElementById('f_br').value,
+        document.getElementById('f_nap').value,
+        fileData.webViewLink || '',
+        new Date().toLocaleString('hr-HR')
+      ];
+      await appendToSheet(token, sheetId, rowData);
+      showStatus('upload-status','ok',
+        '✓ Uploadano i upisano u Sheet!<br>' +
+        (fileData.webViewLink ? '<a href="'+fileData.webViewLink+'" target="_blank" style="color:#15803d;font-weight:500;">Otvori sliku na Drive ↗</a> &nbsp;|&nbsp; ' : '') +
+        '<a href="'+sheetUrl+'" target="_blank" style="color:#15803d;font-weight:500;">Otvori Google Sheet ↗</a><br>' +
+        'Mapa: <strong>'+folder+'</strong> &nbsp;|&nbsp; <strong>'+fname+'</strong>'
+      );
+    } catch(sheetErr) {
+      showStatus('upload-status','ok',
+        '✓ Slika uploadana, ali Sheet greška: ' + sheetErr.message + '<br>' +
+        (fileData.webViewLink ? '<a href="'+fileData.webViewLink+'" target="_blank" style="color:#15803d;">Otvori na Drive ↗</a>' : '')
+      );
+    }
   } catch(e) {
     showStatus('upload-status','err','Greška: ' + e.message);
   }
